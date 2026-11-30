@@ -1,0 +1,8 @@
+{
+  "name": "Resolve",
+  "description": "Make sense of everyday problems and find practical next steps with Resolve.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

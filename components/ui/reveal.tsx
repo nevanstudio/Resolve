@@ -1,0 +1,34 @@
+'use client';
+
+import { motion, useReducedMotion } from 'motion/react';
+import { cn } from '@/lib/utils';
+
+interface RevealProps {
+  children: React.ReactNode;
+  className?: string;
+  delay?: number;
+}
+
+export function Reveal({ children, className, delay = 0 }: RevealProps) {
+  const shouldReduceMotion = useReducedMotion();
+
+  if (shouldReduceMotion) {
+    return <div className={className}>{children}</div>;
+  }
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, amount: 0.12 }}
+      transition={{
+        duration: 0.24,
+        delay,
+        ease: [0.16, 1, 0.3, 1],
+      }}
+      className={cn(className)}
+    >
+      {children}
+    </motion.div>
+  );
+}
