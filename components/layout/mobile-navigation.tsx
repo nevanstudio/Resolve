@@ -12,6 +12,7 @@ export function MobileNavigation() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   const closeMenu = useCallback(() => {
     setIsOpen(false);
@@ -21,15 +22,21 @@ export function MobileNavigation() {
     if (!isOpen) return;
 
     const drawer = drawerRef.current;
-    if (!drawer) return;
+    const overlay = overlayRef.current;
+    const trigger = triggerRef.current;
+    if (!drawer || !overlay) return;
 
     const focusableSelector =
       'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
-
     const getFocusable = () =>
       Array.from(
         drawer.querySelectorAll<HTMLElement>(focusableSelector)
-      ).filter((el) => el.offsetParent !== null);
+      ).filter(
+        (element) =>
+          element.getClientRects().length > 0 &&
+          element.getAttribute('aria-hidden') !== 'true' &&
+          !element.closest('[inert]')
+      );
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -38,50 +45,103 @@ export function MobileNavigation() {
         return;
       }
 
-      if (event.key === 'Tab') {
-        const focusable = getFocusable();
-        if (focusable.length === 0) return;
+      if (event.key !== 'Tab') return;
 
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
+      const focusable = getFocusable();
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
 
-        if (event.shiftKey) {
-          if (document.activeElement === first) {
-            event.preventDefault();
-            last.focus();
-          }
-        } else {
-          if (document.activeElement === last) {
-            event.preventDefault();
-            first.focus();
-          }
-        }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const currentIndex = focusable.indexOf(
+        document.activeElement as HTMLElement
+      );
+
+      if (event.shiftKey && currentIndex <= 0) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && currentIndex === -1) {
+        event.preventDefault();
+        first.focus();
+      } else if (!event.shiftKey && currentIndex === focusable.length - 1) {
+        event.preventDefault();
+        first.focus();
       }
     };
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const handleFocusIn = (event: FocusEvent) => {
+      if (event.target instanceof Node && drawer.contains(event.target)) return;
+      (closeButtonRef.current ?? getFocusable()[0])?.focus();
+    };
 
-    drawer.addEventListener('keydown', handleKeyDown);
+    const desktopQuery = window.matchMedia('(min-width: 48rem)');
+    const handleDesktopChange = () => {
+      if (desktopQuery.matches) closeMenu();
+    };
+    desktopQuery.addEventListener('change', handleDesktopChange);
+
+    const background = Array.from(document.body.children)
+      .filter((child): child is HTMLElement => child instanceof HTMLElement)
+      .filter((child) => child !== overlay)
+      .map((element) => ({
+        element,
+        inert: element.inert,
+        ariaHidden: element.getAttribute('aria-hidden'),
+      }));
+    background.forEach(({ element }) => {
+      element.inert = true;
+      element.setAttribute('aria-hidden', 'true');
+    });
+
+    const scrollY = window.scrollY;
+    const previousBodyStyles = {
+      overflow: document.body.style.overflow,
+      position: document.body.style.position,
+      top: document.body.style.top,
+      left: document.body.style.left,
+      right: document.body.style.right,
+      width: document.body.style.width,
+    };
+    Object.assign(document.body.style, {
+      overflow: 'hidden',
+      position: 'fixed',
+      top: `-${scrollY}px`,
+      left: '0',
+      right: '0',
+      width: '100%',
+    });
+
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('focusin', handleFocusIn);
 
     const focusTimer = window.setTimeout(() => {
       closeButtonRef.current?.focus();
     }, 20);
 
     return () => {
-      drawer.removeEventListener('keydown', handleKeyDown);
-      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('focusin', handleFocusIn);
+      desktopQuery.removeEventListener('change', handleDesktopChange);
+      background.forEach(({ element, inert, ariaHidden }) => {
+        element.inert = inert;
+        if (ariaHidden === null) {
+          element.removeAttribute('aria-hidden');
+        } else {
+          element.setAttribute('aria-hidden', ariaHidden);
+        }
+      });
+      Object.assign(document.body.style, previousBodyStyles);
+      window.scrollTo(0, scrollY);
       window.clearTimeout(focusTimer);
+      if (trigger?.getClientRects().length) {
+        trigger.focus();
+      } else {
+        document.querySelector<HTMLElement>('header nav a[href]')?.focus();
+      }
     };
   }, [isOpen, closeMenu]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const trigger = triggerRef.current;
-    return () => {
-      trigger?.focus();
-    };
-  }, [isOpen]);
 
   return (
     <div className="md:hidden">
@@ -90,8 +150,9 @@ export function MobileNavigation() {
         type="button"
         onClick={() => setIsOpen(true)}
         aria-label="Open navigation menu"
+        aria-haspopup="dialog"
         aria-expanded={isOpen}
-        aria-controls="mobile-nav-drawer"
+        aria-controls={isOpen ? 'mobile-nav-drawer' : undefined}
         className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-border bg-background-elevated/70 text-foreground transition-colors duration-150 hover:bg-surface"
       >
         <Menu className="h-5 w-5" strokeWidth={1.75} aria-hidden="true" />
@@ -100,7 +161,8 @@ export function MobileNavigation() {
       {isOpen &&
         createPortal(
           <div
-            className="fixed inset-0 z-50 flex justify-end bg-background/85 backdrop-blur-sm"
+            ref={overlayRef}
+            className="fixed inset-0 z-50 flex justify-end overflow-y-auto overscroll-contain bg-background/85 backdrop-blur-sm"
             role="dialog"
             aria-modal="true"
             aria-label="Site navigation"
@@ -113,7 +175,7 @@ export function MobileNavigation() {
           >
             <div
               ref={drawerRef}
-              className="flex h-dvh w-full max-w-xs flex-col justify-between border-l border-border bg-background-elevated p-6 shadow-2xl"
+              className="flex h-dvh w-full max-w-xs flex-col justify-between overflow-y-auto overscroll-contain border-l border-border bg-background-elevated p-6 shadow-2xl"
             >
               <div>
                 <div className="flex items-center justify-between border-b border-border pb-4">
