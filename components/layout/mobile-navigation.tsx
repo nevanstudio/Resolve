@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Menu, X, ArrowRight } from 'lucide-react';
@@ -11,38 +11,77 @@ export function MobileNavigation() {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
+
+  const closeMenu = useCallback(() => {
+    setIsOpen(false);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
 
+    const drawer = drawerRef.current;
+    if (!drawer) return;
+
+    const focusableSelector =
+      'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
+
+    const getFocusable = () =>
+      Array.from(
+        drawer.querySelectorAll<HTMLElement>(focusableSelector)
+      ).filter((el) => el.offsetParent !== null);
+
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsOpen(false);
-        triggerRef.current?.focus();
+        event.stopPropagation();
+        closeMenu();
+        return;
+      }
+
+      if (event.key === 'Tab') {
+        const focusable = getFocusable();
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey) {
+          if (document.activeElement === first) {
+            event.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last) {
+            event.preventDefault();
+            first.focus();
+          }
+        }
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+
+    drawer.addEventListener('keydown', handleKeyDown);
 
     const focusTimer = window.setTimeout(() => {
       closeButtonRef.current?.focus();
     }, 20);
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown);
+      drawer.removeEventListener('keydown', handleKeyDown);
       document.body.style.overflow = previousOverflow;
       window.clearTimeout(focusTimer);
     };
-  }, [isOpen]);
+  }, [isOpen, closeMenu]);
 
-  const closeMenu = () => {
-    setIsOpen(false);
-    window.setTimeout(() => {
-      triggerRef.current?.focus();
-    }, 10);
-  };
+  useEffect(() => {
+    if (!isOpen) return;
+    const trigger = triggerRef.current;
+    return () => {
+      trigger?.focus();
+    };
+  }, [isOpen]);
 
   return (
     <div className="md:hidden">
@@ -72,12 +111,15 @@ export function MobileNavigation() {
               }
             }}
           >
-            <div className="flex h-dvh w-full max-w-xs flex-col justify-between border-l border-border bg-background-elevated p-6 shadow-2xl">
+            <div
+              ref={drawerRef}
+              className="flex h-dvh w-full max-w-xs flex-col justify-between border-l border-border bg-background-elevated p-6 shadow-2xl"
+            >
               <div>
                 <div className="flex items-center justify-between border-b border-border pb-4">
                   <Link
                     href="/"
-                    onClick={() => setIsOpen(false)}
+                    onClick={closeMenu}
                     className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-foreground"
                   >
                     <ResolveMark size={24} />
@@ -99,7 +141,7 @@ export function MobileNavigation() {
                     <Link
                       key={link.href}
                       href={link.href}
-                      onClick={() => setIsOpen(false)}
+                      onClick={closeMenu}
                       className="flex min-h-[44px] items-center rounded-lg px-3 text-base font-medium text-secondary transition-colors duration-150 hover:bg-surface hover:text-foreground"
                     >
                       {link.label}
@@ -111,7 +153,7 @@ export function MobileNavigation() {
               <div className="border-t border-border pt-5">
                 <Link
                   href="/#problem-entry"
-                  onClick={() => setIsOpen(false)}
+                  onClick={closeMenu}
                   className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-foreground transition-colors duration-150 hover:bg-primary-hover"
                 >
                   <span>Start solving</span>
