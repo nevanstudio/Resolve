@@ -47,16 +47,29 @@ export function SolverWorkspace() {
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewCloseRef = useRef<HTMLButtonElement>(null);
+  const previewSubmitRef = useRef<HTMLButtonElement>(null);
 
   const validation = validateProblemInput(problemText, PROBLEM_MAX_LENGTH);
   const activeMode = SOLVING_MODES[selectedMode];
+
+  const closePreview = () => {
+    setPreviewOpen(false);
+    window.requestAnimationFrame(() => {
+      const submitButton = previewSubmitRef.current;
+      if (submitButton && !submitButton.disabled) {
+        submitButton.focus();
+      } else {
+        textareaRef.current?.focus();
+      }
+    });
+  };
 
   useEffect(() => {
     if (!previewOpen) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setPreviewOpen(false);
+        closePreview();
       }
     };
 
@@ -76,10 +89,17 @@ export function SolverWorkspace() {
     setActiveCategoryTitle(category.title);
     setPreviewOpen(false);
     const target = document.getElementById('problem-entry');
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    window.setTimeout(() => {
-      textareaRef.current?.focus();
-    }, 180);
+    const prefersReducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)'
+    ).matches;
+    target?.scrollIntoView({
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+      block: 'start',
+    });
+    window.setTimeout(
+      () => textareaRef.current?.focus(),
+      prefersReducedMotion ? 0 : 180
+    );
   };
 
   const handleSubmit = (event: React.FormEvent) => {
@@ -157,6 +177,7 @@ export function SolverWorkspace() {
               }}
               placeholder="Describe what's going on. What are you trying to figure out?"
               aria-describedby="problem-entry-help"
+              aria-invalid={validation.isOverLimit}
               className="mt-3 w-full resize-y rounded-xl border border-border bg-background px-4 py-3.5 text-base leading-relaxed text-foreground placeholder:text-muted/80 transition-colors duration-150 focus:border-primary focus:outline-none"
             />
 
@@ -196,6 +217,7 @@ export function SolverWorkspace() {
                   Mode: <strong className="font-semibold text-foreground">{activeMode.name}</strong>
                 </span>
                 <button
+                  ref={previewSubmitRef}
                   type="submit"
                   disabled={!validation.canPreview}
                   className={cn(
@@ -222,7 +244,10 @@ export function SolverWorkspace() {
               />
               <p>
                 {validation.message ? (
-                  <span className={validation.isOverLimit ? 'text-danger' : 'text-secondary'}>
+                  <span
+                    role={validation.isOverLimit ? 'status' : undefined}
+                    className={validation.isOverLimit ? 'text-danger' : 'text-secondary'}
+                  >
                     {validation.message}{' '}
                   </span>
                 ) : null}
@@ -259,7 +284,7 @@ export function SolverWorkspace() {
                 <button
                   ref={previewCloseRef}
                   type="button"
-                  onClick={() => setPreviewOpen(false)}
+                  onClick={closePreview}
                   aria-label="Close workflow preview"
                   className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-border text-secondary transition-colors duration-150 hover:bg-surface hover:text-foreground"
                 >
